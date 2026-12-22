@@ -53,23 +53,32 @@ posed = sum_j (w_j / sum_w) * (R_j * (x - g_j) + p_j);
 - **Motion**: `Play`, `Speed`, `Frame`, `Knn` (default `6`), `Sharpness` (default `3.0`), `Deformstrength`
 - **Procedural**: `Noiseamp`, `Noisefreq`, `Twistamp` (live procedural offsets injected directly onto the 128 nodes)
 - **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`
+- **Video**:
+  - `Videosource`: official reference sequences (`assets/camel`, `assets/alien`, `assets/kangaroo`, `assets/robot_dance`) or `custom_video`
+  - `Videomode`: `ref_overlay` (3D asset + 128 nodes + synced PiP video), `live_drive`, or `video_reconstruct` (live GPU Video → 3D POP volumetric reconstruction)
+  - `Videopip`, `Reconstructdepth`, `Maskthreshold`
+  - **`Install CUDA Environment` (`Setupcuda`)**: checks `.venv-cuda` or launches `run_actionmeshv2.ps1 -Mode setup` in a PowerShell window directly from TouchDesigner
+  - **`Run ActionMeshV2 AI (CUDA)` (`Reconstructai`)**: runs `inference/video_to_4d.py` asynchronously and auto-loads the resulting `nodes.npz` into TouchDesigner (falls back to live POP 3D reconstruction if `.venv-cuda` is not installed yet)
 
-### Generating Real `nodes.npz` on Windows (CUDA)
+### Installing the CUDA Environment & Generating Real `nodes.npz` (Windows)
 
-Use [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1) to set up an isolated CUDA 12.4 venv (`.venv-cuda`) and run ActionMeshV2 inference:
+You can install `.venv-cuda` **directly inside TouchDesigner** using the **`Install CUDA Environment`** button on the `Video` tab of `/project1/ActionMeshV2`, or from PowerShell via [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1):
 
 ```powershell
-# 1. Install dependencies in .venv-cuda
+# 1. Install PyTorch CUDA + ActionMeshV2 dependencies in an isolated .venv-cuda
 .\run_actionmeshv2.ps1 -Mode setup
 
-# 2. Generate nodes.npz for the sample camel (3D Gaussians)
+# 2. Run real Meta inference on the sample kangaroo mesh (~24s on RTX 4090)
+.\run_actionmeshv2.ps1 -Mode kangaroo
+
+# 3. Run real Meta inference on the sample camel (3D Gaussians; requires gsplat)
 .\run_actionmeshv2.ps1 -Mode camel
 
-# 3. Generate nodes.npz for a custom video / asset
-.\run_actionmeshv2.ps1 -Mode custom -InputPath video.mp4 -AssetPath asset.ply -Representation gaussians -OutputPath output\my_scene
+# 4. Run on a custom video / asset
+.\run_actionmeshv2.ps1 -Mode custom -InputPath video.mp4 -AssetPath asset.glb -Representation mesh -OutputPath output\my_scene
 ```
 
-Then set `Nodesfile` to the generated `nodes.npz`, switch `Motionmode` to **Loaded nodes.npz**, and press `Reload`.
+Then set `Nodesfile` to the generated `nodes.npz`, switch `Motionmode` to **Loaded nodes.npz**, and press `Reload` (or just click **`Run ActionMeshV2 AI (CUDA)`** in TD to do it automatically).
 
 > **Note:** `TD/v1.toe` defaults `Assetfile` to `C:/Users/Tolch/Documents/AI_Code/ActionMeshV2/repo/assets/camel.ply` — update it to your local `assets/camel.ply` path if opening from another folder.
 

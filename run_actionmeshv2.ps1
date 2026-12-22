@@ -14,7 +14,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$RepoDir = Join-Path $PSScriptRoot "repo"
+$RepoDir = $PSScriptRoot
 $VenvDir = Join-Path $PSScriptRoot ".venv-cuda"
 $VenvPy  = Join-Path $VenvDir "Scripts\python.exe"
 
@@ -26,13 +26,17 @@ if ($Mode -eq "setup") {
     Push-Location $RepoDir
     git submodule update --init --recursive
     & $VenvPy -m pip install --upgrade pip
-    & $VenvPy -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+    & $VenvPy -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
     & $VenvPy -m pip install -r requirements.txt
     & $VenvPy -m pip install -e .
-    & $VenvPy -m pip install diso --no-build-isolation
-    & $VenvPy -m pip install gsplat --no-binary gsplat --no-build-isolation
+    if (Get-Command cl -ErrorAction SilentlyContinue) {
+        & $VenvPy -m pip install diso --no-build-isolation
+        & $VenvPy -m pip install gsplat --no-binary gsplat --no-build-isolation
+    } else {
+        Write-Host "Note: MSVC (cl.exe) not found in PATH; skipping diso/gsplat (mesh mode works out of the box)." -ForegroundColor Yellow
+    }
     Pop-Location
-    Write-Host "Setup complete! Now run: .\run_actionmeshv2.ps1 -Mode camel" -ForegroundColor Green
+    Write-Host "Setup complete! Now run: .\run_actionmeshv2.ps1 -Mode kangaroo" -ForegroundColor Green
     exit 0
 }
 
