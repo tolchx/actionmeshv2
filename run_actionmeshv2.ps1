@@ -37,6 +37,9 @@ if ($Mode -eq "setup") {
     }
     $cudaHome = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0"
     if ((Test-Path $vcvars) -and (Test-Path $cudaHome)) {
+        Write-Host "Building diso CUDA extension with VS 2022 + CUDA 13.0..." -ForegroundColor Cyan
+        cmd /c "`"$vcvars`" && set `"CUDA_HOME=$cudaHome`" && set `"DISTUTILS_USE_SDK=1`" && `"$VenvPy`" -m pip install diso --no-build-isolation"
+
         Write-Host "Building gsplat 1.5.3 CUDA extension with VS 2022 + CUDA 13.0 (C++20 patch)..." -ForegroundColor Cyan
         $tmp = Join-Path $env:TEMP "gsplat_src_amv2"
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

@@ -92,7 +92,7 @@ If you are setting up **3D Gaussians (`gaussians` mode: `camel_ref`, `robot_danc
    ```
 3. **`gsplat 1.5.3` needs `-std=c++20` instead of `-std=c++17`:** Patch `c++17` → `c++20` in `gsplat/setup.py` before compiling with `vcvars64.bat` (otherwise `nvcc` fails on `torch/include/c10/util/intrusive_ptr.h`).
 4. **Do not rely on the pure-Python `gsplat` wheel:** `py3-none-any.whl` allows `import gsplat` to succeed, but lacks `gsplat.csrc` CUDA kernels and fails at runtime inside `rasterization()`.
-5. **Mesh mode works without `gsplat` or `diso`:** `kangaroo_ref`, `alien_ref`, and custom `.glb`/`.obj` animations run out of the box with just `torch` + `requirements.txt`.
+5. **Mesh mode (`{Video + 3D} → 4D`) works without `gsplat` or `diso`:** `kangaroo_ref` and custom `.glb`/`.obj` animations run out of the box with just `torch` + `requirements.txt`. Generating a new mesh from video (`alien_ref`, *Video → 4D*) requires `diso` (compiled automatically by `run_actionmeshv2.ps1 -Mode setup` when VS 2022 Build Tools is installed).
 6. **Verified RTX 4090 benchmarks:**
    - `kangaroo_ref` (`mesh`, 46 frames): **`24.3 s`** (`nodes.npz` + `animated.glb`)
    - `camel_ref` (`gaussians`, 90 frames): **`373.3 s`** (`nodes.npz` + 90 `.ply` frames)
