@@ -20,6 +20,61 @@
 
 https://github.com/user-attachments/assets/80dd00be-aa39-430b-8687-d7d6345293f9
 
+## TouchDesigner Native POPs Integration (`TD/v1.toe`)
+
+<p align="center">
+  <img src="docs/preview.png" alt="ActionMeshV2 native TouchDesigner POPs integration" width="640">
+</p>
+
+This fork adds a **100% GPU-native TouchDesigner 2025+ POP (Point Operator)** integration inside [`TD/v1.toe`](TD/v1.toe) (`/project1/ActionMeshV2`) that runs ActionMeshV2's 128-node deformation model in real time on both **3D Gaussians (`.ply`)** and **meshes**.
+
+### Architecture (`/project1/ActionMeshV2`)
+
+| Sub-COMP | Core Operators | Role |
+|---|---|---|
+| `nodes_rig/` | `scriptTOP` (`128×5` `rgba32float`) → `toptoPOP` → `proximityPOP` | Loads `nodes.npz` (`positions`, `rotations`) or runs demo motion (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`) sampled onto the active asset via Farthest Point Sampling (FPS). Builds a live 128-point POP rig and ARAP-style tether graph. |
+| `pop_deformer/` | `pointfileinPOP` → `switchPOP` → `glslPOP` | Loads Meta's `assets/camel.ply` (65,488 3D Gaussians with `thinstep=4`, SH DC color & sigmoid opacity), procedural mesh, or custom `.ply`/`.obj`. Computes exact ActionMeshV2 Gaussian-weighted Linear Blend Skinning (LBS) across the `k_nn` nearest deformation nodes in a single GPU compute shader. |
+| `visualizer/` | `geometryCOMP` (`pointspriteMAT`, instanced spheres, tethers, `gridPOP`) → `renderTOP` | Real-time `1280×720` `rgba16float` preview with orbiting `cameraCOMP`, `lightCOMP`, and `4x` AA output to `/project1/ActionMeshV2_Preview`. |
+
+### Exact GPU Deformation Formula (`glslPOP`)
+
+Matching `actionmeshv2/representations/mesh/deformation.py`:
+
+```glsl
+// Gaussian weights over the uKnn nearest deformation nodes
+bw = max(maxSq / (uSharpness * uSharpness), 1e-8);
+w_j = exp(-(d_j^2 - minSq) / (2.0 * bw));
+posed = sum_j (w_j / sum_w) * (R_j * (x - g_j) + p_j);
+```
+
+### Custom Parameters (`/project1/ActionMeshV2`)
+
+- **ActionMesh**: `Assetmode` (`camel_ply` / `mesh_proc` / `custom_file`), `Assetfile`, `Nodesfile` (`nodes.npz`), `Motionmode` (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`, `npz_file`), `Reload`
+- **Motion**: `Play`, `Speed`, `Frame`, `Knn` (default `6`), `Sharpness` (default `3.0`), `Deformstrength`
+- **Procedural**: `Noiseamp`, `Noisefreq`, `Twistamp` (live procedural offsets injected directly onto the 128 nodes)
+- **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`
+
+### Generating Real `nodes.npz` on Windows (CUDA)
+
+Use [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1) to set up an isolated CUDA 12.4 venv (`.venv-cuda`) and run ActionMeshV2 inference:
+
+```powershell
+# 1. Install dependencies in .venv-cuda
+.\run_actionmeshv2.ps1 -Mode setup
+
+# 2. Generate nodes.npz for the sample camel (3D Gaussians)
+.\run_actionmeshv2.ps1 -Mode camel
+
+# 3. Generate nodes.npz for a custom video / asset
+.\run_actionmeshv2.ps1 -Mode custom -InputPath video.mp4 -AssetPath asset.ply -Representation gaussians -OutputPath output\my_scene
+```
+
+Then set `Nodesfile` to the generated `nodes.npz`, switch `Motionmode` to **Loaded nodes.npz**, and press `Reload`.
+
+> **Note:** `TD/v1.toe` defaults `Assetfile` to `C:/Users/Tolch/Documents/AI_Code/ActionMeshV2/repo/assets/camel.ply` — update it to your local `assets/camel.ply` path if opening from another folder.
+
+---
+
 ## Overview
 
 **ActionMeshV2** animates 3D assets, as meshes or 3D Gaussians, from videos of any length:
