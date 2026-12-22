@@ -65,13 +65,14 @@ posed = sum_j (w_j / sum_w) * (R_j * (x - g_j) + p_j);
 You can install `.venv-cuda` **directly inside TouchDesigner** using the **`Install CUDA Environment`** button on the `Video` tab of `/project1/ActionMeshV2`, or from PowerShell via [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1):
 
 ```powershell
-# 1. Install PyTorch CUDA + ActionMeshV2 dependencies in an isolated .venv-cuda
+# 1. Install PyTorch CUDA (cu130) + ActionMeshV2 dependencies in an isolated .venv-cuda
+#    (automatically builds gsplat CUDA with VS 2022 + C++20 patch when VS 2022 Build Tools is present)
 .\run_actionmeshv2.ps1 -Mode setup
 
 # 2. Run real Meta inference on the sample kangaroo mesh (~24s on RTX 4090)
 .\run_actionmeshv2.ps1 -Mode kangaroo
 
-# 3. Run real Meta inference on the sample camel (3D Gaussians; requires gsplat)
+# 3. Run real Meta inference on the sample camel (3D Gaussians; ~6m on RTX 4090, requires compiled gsplat)
 .\run_actionmeshv2.ps1 -Mode camel
 
 # 4. Run on a custom video / asset
@@ -79,6 +80,23 @@ You can install `.venv-cuda` **directly inside TouchDesigner** using the **`Inst
 ```
 
 Then set `Nodesfile` to the generated `nodes.npz`, switch `Motionmode` to **Loaded nodes.npz**, and press `Reload` (or just click **`Run ActionMeshV2 AI (CUDA)`** in TD to do it automatically).
+
+### Verified Windows Troubleshooting Notes (RTX 4090 / CUDA 13.0)
+
+If you are setting up **3D Gaussians (`gaussians` mode: `camel_ref`, `robot_dance_ref`)** on Windows, keep these verified fixes in mind (all handled automatically by [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1)):
+
+1. **Match PyTorch CUDA to your installed `nvcc`:** CUDA 13.0 requires `torch+cu130` (`cu126` triggers a `CUDA mismatch` error when compiling extensions).
+2. **VS 2022 Build Tools (C++20) is required for `gsplat.csrc`:** `torch 2.14` headers use C++20 (`std::strong_ordering`). VS 2019 (C++17) fails to compile. Install VS 2022 Build Tools via:
+   ```powershell
+   winget install Microsoft.VisualStudio.2022.BuildTools --exact --accept-source-agreements --accept-package-agreements --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+   ```
+3. **`gsplat 1.5.3` needs `-std=c++20` instead of `-std=c++17`:** Patch `c++17` → `c++20` in `gsplat/setup.py` before compiling with `vcvars64.bat` (otherwise `nvcc` fails on `torch/include/c10/util/intrusive_ptr.h`).
+4. **Do not rely on the pure-Python `gsplat` wheel:** `py3-none-any.whl` allows `import gsplat` to succeed, but lacks `gsplat.csrc` CUDA kernels and fails at runtime inside `rasterization()`.
+5. **Mesh mode works without `gsplat` or `diso`:** `kangaroo_ref`, `alien_ref`, and custom `.glb`/`.obj` animations run out of the box with just `torch` + `requirements.txt`.
+6. **Verified RTX 4090 benchmarks:**
+   - `kangaroo_ref` (`mesh`, 46 frames): **`24.3 s`** (`nodes.npz` + `animated.glb`)
+   - `camel_ref` (`gaussians`, 90 frames): **`373.3 s`** (`nodes.npz` + 90 `.ply` frames)
+7. **TouchDesigner parameter tips:** Keep `Sharpness` near **`3.0`** (`1.0` over-blends weights across opposite limbs). Inside sub-COMPs, always point `parameterexecuteDAT` `op` to `parent.Amv2` instead of `..`.
 
 > **Note:** `TD/v1.toe` defaults `Assetfile` to `C:/Users/Tolch/Documents/AI_Code/ActionMeshV2/repo/assets/camel.ply` — update it to your local `assets/camel.ply` path if opening from another folder.
 

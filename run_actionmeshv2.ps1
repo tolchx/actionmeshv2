@@ -26,14 +26,30 @@ if ($Mode -eq "setup") {
     Push-Location $RepoDir
     git submodule update --init --recursive
     & $VenvPy -m pip install --upgrade pip
-    & $VenvPy -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+    & $VenvPy -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
     & $VenvPy -m pip install -r requirements.txt
     & $VenvPy -m pip install -e .
-    if (Get-Command cl -ErrorAction SilentlyContinue) {
-        & $VenvPy -m pip install diso --no-build-isolation
-        & $VenvPy -m pip install gsplat --no-binary gsplat --no-build-isolation
+
+    # Auto-detect VS 2022+ BuildTools (C++20 required for torch 2.14 headers) and build gsplat CUDA
+    $vcvars = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+    if (-not (Test-Path $vcvars)) {
+        $vcvars = "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+    }
+    $cudaHome = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0"
+    if ((Test-Path $vcvars) -and (Test-Path $cudaHome)) {
+        Write-Host "Building gsplat 1.5.3 CUDA extension with VS 2022 + CUDA 13.0 (C++20 patch)..." -ForegroundColor Cyan
+        $tmp = Join-Path $env:TEMP "gsplat_src_amv2"
+        Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+        & $VenvPy -m pip download --no-deps --no-build-isolation --no-binary gsplat -d $tmp gsplat==1.5.3
+        $tgz = Get-ChildItem "$tmp\gsplat-*.tar.gz" | Select-Object -First 1
+        tar -xzf $tgz.FullName -C $tmp
+        $src = Get-ChildItem "$tmp\gsplat-*" -Directory | Select-Object -First 1
+        $setupPy = Join-Path $src.FullName "setup.py"
+        (Get-Content $setupPy -Raw) -replace 'c\+\+17', 'c++20' | Set-Content -Path $setupPy
+        cmd /c "`"$vcvars`" && set `"CUDA_HOME=$cudaHome`" && set `"DISTUTILS_USE_SDK=1`" && `"$VenvPy`" -m pip install --force-reinstall --no-deps --no-build-isolation `"$($src.FullName)`""
     } else {
-        Write-Host "Note: MSVC (cl.exe) not found in PATH; skipping diso/gsplat (mesh mode works out of the box)." -ForegroundColor Yellow
+        Write-Host "Note: VS 2022 Build Tools or CUDA 13.0 not found; skipping gsplat CUDA build (mesh mode works out of the box)." -ForegroundColor Yellow
     }
     Pop-Location
     Write-Host "Setup complete! Now run: .\run_actionmeshv2.ps1 -Mode kangaroo" -ForegroundColor Green
