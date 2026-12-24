@@ -51,8 +51,8 @@ posed = sum_j (w_j / sum_w) * (R_j * (x - g_j) + p_j);
 
 ### Custom Parameters (`/project1/ActionMeshV2`)
 
-- **ActionMesh**: `Assetmode` (`camel_ply` / `mesh_proc` / `custom_file`), `Assetfile` (supports relative paths), `Nodesfile` (`nodes.npz`), `Motionmode` (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`, `npz_file`), `Reload`
-- **Motion**: `Play`, `Speed`, `Frame`, `Knn` (default `6`), `Sharpness` (default `3.0`), `Deformstrength`
+- **ActionMesh**: `Assetmode` (`camel_ply` / `mesh_proc` / `custom_file`), `Assetfile` (supports relative paths), `Nodesfile` (`nodes.npz`), `Motionmode` (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`, `npz_file`), `Isgaussian` (reactive `.ply` 3DGS vs mesh auto-detector), `Reload`
+- **Motion**: `Play`, `Speed`, `Frame`, `Knn` (default `6`), `Sharpness` (default `3.0`), `Deformstrength`, `Strictfit` (default `On`: mathematically verifies that `nodes.npz` rest pose fits the active 3D surface and blocks mismatched rigs from tearing/exploding the geometry)
 - **Procedural**: `Noiseamp`, `Noisefreq`, `Twistamp` (live procedural offsets injected directly onto the 128 nodes)
 - **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`, `Rendermode` (`auto` / `shaded_mesh` / `wireframe` / `points`)
 - **Video**:
