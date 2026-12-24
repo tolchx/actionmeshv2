@@ -99,9 +99,16 @@ All fixes below are automated by [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1) 
 5. **Verified end-to-end RTX 4090 benchmarks (with TouchDesigner 2025.32460 live):**
    - `kangaroo_ref` (`{Video + 3D} → 4D` Mesh, 46 frames): **`24.3 s`** (`4,010` verts / `6,500` faces shaded mesh)
    - `custom_waving_robot` (opaque `.mp4` `Video → 4D` Mesh via RMBG-1.4 + TripoSG + `--low_vram`, 24 frames): **`41.1 s`** (`50,002` verts / `100,000` faces shaded mesh)
+   - Synthetic opaque `.mp4` suite (`synth_octopus`, `synth_astronaut`, `synth_mech_spider` — 24 frames each via RMBG-1.4 + TripoSG + `diso` + `--low_vram`): **`~34–40 s`** each (~`50k` verts / `100k` faces, shaded POP meshes with `0` errors/warnings)
    - `alien_ref` (`Video → 4D` Mesh via TripoSG + `diso`, 91 frames): **`~65 s`** (`50,002` verts / `100,000` faces shaded mesh)
    - `robot_dance_ref` (`Video → 4D` 3D Gaussians via TripoSplat + `gsplat.csrc` + `--low_vram`, 91 frames): **`147.0 s`** (`65,459` 3D Gaussians rendered with SH DC color)
    - `camel_ref` (`{Video + 3D} → 4D` 3D Gaussians, 90 frames): **`373.3 s`** (`65,488` 3D Gaussians + 90 `.ply` frames)
+
+   <p align="center">
+     <img src="docs/td_render_octopus.png" alt="Synthetic Octopus Video->4D Mesh in TD POPs" width="32%">
+     <img src="docs/td_render_astronaut.png" alt="Synthetic Astronaut Video->4D Mesh in TD POPs" width="32%">
+     <img src="docs/td_render_mech_spider.png" alt="Synthetic Mech Spider Video->4D Mesh in TD POPs" width="32%">
+   </p>
 6. **TouchDesigner parameter tips:** Keep `Sharpness` near **`3.0`** (`1.0` over-blends weights across opposite limbs). Inside sub-COMPs, always point `parameterexecuteDAT` `op` to `parent.Amv2` instead of `..`, and never reference `me.numImages` inside `moviefileinTOP.par.index` (use `textendright = 'cycle'` instead to avoid cook dependency loops).
 
 ---
