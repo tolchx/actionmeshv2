@@ -23,18 +23,20 @@ https://github.com/user-attachments/assets/80dd00be-aa39-430b-8687-d7d6345293f9
 ## TouchDesigner Native POPs Integration (`TD/v1.toe`)
 
 <p align="center">
-  <img src="docs/preview.png" alt="ActionMeshV2 native TouchDesigner POPs integration" width="640">
+  <img src="docs/preview.png" alt="ActionMeshV2 3D Gaussians POP integration" width="48%">
+  <img src="docs/preview_mesh.png" alt="ActionMeshV2 Shaded Mesh POP integration" width="48%">
 </p>
 
-This fork adds a **100% GPU-native TouchDesigner 2025+ POP (Point Operator)** integration inside [`TD/v1.toe`](TD/v1.toe) (`/project1/ActionMeshV2`) that runs ActionMeshV2's 128-node deformation model in real time on both **3D Gaussians (`.ply`)** and **meshes**.
+This fork adds a **100% GPU-native, cross-machine portable TouchDesigner 2025+ POP (Point Operator)** integration inside [`TD/v1.toe`](TD/v1.toe) (`/project1/ActionMeshV2`) that runs ActionMeshV2's 128-node deformation model in real time on both **3D Gaussians (`.ply`)** and **triangulated shaded meshes (`.ply`/`.obj`)**, plus live **Video → 3D POP reconstruction** and **60 FPS video-driven node animation**.
 
 ### Architecture (`/project1/ActionMeshV2`)
 
 | Sub-COMP | Core Operators | Role |
 |---|---|---|
-| `nodes_rig/` | `scriptTOP` (`128×5` `rgba32float`) → `toptoPOP` → `proximityPOP` | Loads `nodes.npz` (`positions`, `rotations`) or runs demo motion (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`) sampled onto the active asset via Farthest Point Sampling (FPS). Builds a live 128-point POP rig and ARAP-style tether graph. |
-| `pop_deformer/` | `pointfileinPOP` → `switchPOP` → `glslPOP` | Loads Meta's `assets/camel.ply` (65,488 3D Gaussians with `thinstep=4`, SH DC color & sigmoid opacity), procedural mesh, or custom `.ply`/`.obj`. Computes exact ActionMeshV2 Gaussian-weighted Linear Blend Skinning (LBS) across the `k_nn` nearest deformation nodes in a single GPU compute shader. |
-| `visualizer/` | `geometryCOMP` (`pointspriteMAT`, instanced spheres, tethers, `gridPOP`) → `renderTOP` | Real-time `1280×720` `rgba16float` preview with orbiting `cameraCOMP`, `lightCOMP`, and `4x` AA output to `/project1/ActionMeshV2_Preview`. |
+| `video_input/` | `moviefileinTOP` → `resolutionTOP` (`32×32`) + `glslPOP` (`glsl_video_reconstruct`) + `ai_reconstruct_bridge` | Loads all 4 official Meta sequences (`assets/camel`, `alien`, `kangaroo`, `robot_dance`) or any custom `.mp4`/folder. Auto-segments both RGBA alpha sequences and opaque `.mp4` videos (4-corner background distance) into a live 16,384-point 3D volumetric POP, syncs 3D assets/nodes automatically on source change, and bridges async CUDA AI inference with `--low_vram`. |
+| `nodes_rig/` | `scriptTOP` (`128×5` `rgba32float`) → `toptoPOP` → `proximityPOP` | Loads real `nodes.npz` (`positions`, `rotations`), runs procedural demo modes (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`), or tracks live video silhouette moments at 60 FPS (`live_drive`). Builds a live 128-point POP rig and ARAP-style tether graph. |
+| `pop_deformer/` | `pointfileinPOP` (3DGS) + `fileinPOP` (Mesh) → `switchPOP` → `glslPOP` → `normalPOP` | Auto-detects `.ply` headers (`f_dc_0` 3D Gaussians vs triangulated meshes). Computes exact ActionMeshV2 Gaussian-weighted Linear Blend Skinning (LBS) across the `k_nn` nearest deformation nodes in a single GPU compute shader, decodes SH DC colors for Gaussians, and recomputes GPU normals (`normalPOP`) for shaded meshes. |
+| `visualizer/` | `geometryCOMP` (`pointspriteMAT` / `phongMAT`, instanced spheres, tethers, `gridPOP`) → `renderTOP` + PiP overlay | Real-time `1280×720` `rgba16float` studio preview with key + rim lights, orbiting `cameraCOMP`, `4x` AA, and synced PiP video output to `/project1/ActionMeshV2_Preview`. |
 
 ### Exact GPU Deformation Formula (`glslPOP`)
 
@@ -49,56 +51,58 @@ posed = sum_j (w_j / sum_w) * (R_j * (x - g_j) + p_j);
 
 ### Custom Parameters (`/project1/ActionMeshV2`)
 
-- **ActionMesh**: `Assetmode` (`camel_ply` / `mesh_proc` / `custom_file`), `Assetfile`, `Nodesfile` (`nodes.npz`), `Motionmode` (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`, `npz_file`), `Reload`
+- **ActionMesh**: `Assetmode` (`camel_ply` / `mesh_proc` / `custom_file`), `Assetfile` (supports relative paths), `Nodesfile` (`nodes.npz`), `Motionmode` (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`, `npz_file`), `Reload`
 - **Motion**: `Play`, `Speed`, `Frame`, `Knn` (default `6`), `Sharpness` (default `3.0`), `Deformstrength`
 - **Procedural**: `Noiseamp`, `Noisefreq`, `Twistamp` (live procedural offsets injected directly onto the 128 nodes)
-- **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`
+- **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`, `Rendermode` (`auto` / `shaded_mesh` / `wireframe` / `points`)
 - **Video**:
-  - `Videosource`: official reference sequences (`assets/camel`, `assets/alien`, `assets/kangaroo`, `assets/robot_dance`) or `custom_video`
-  - `Videomode`: `ref_overlay` (3D asset + 128 nodes + synced PiP video), `live_drive`, or `video_reconstruct` (live GPU Video → 3D POP volumetric reconstruction)
-  - `Videopip`, `Reconstructdepth`, `Maskthreshold`
-  - **`Install CUDA Environment` (`Setupcuda`)**: checks `.venv-cuda` or launches `run_actionmeshv2.ps1 -Mode setup` in a PowerShell window directly from TouchDesigner
-  - **`Run ActionMeshV2 AI (CUDA)` (`Reconstructai`)**: runs `inference/video_to_4d.py` asynchronously and auto-loads the resulting `nodes.npz` into TouchDesigner (falls back to live POP 3D reconstruction if `.venv-cuda` is not installed yet)
+  - `Videosource`: official reference sequences (`camel_ref`, `alien_ref`, `kangaroo_ref`, `robot_dance_ref`) or `custom_video` (any `.mp4`/`.mov`/frame folder in `Videofile`)
+  - `Videomode`: `ref_overlay` (3D asset + 128 nodes + synced PiP), `live_drive` (60 FPS video-driven 128-node motion via image moments), or `video_reconstruct` (live GPU Video → 3D POP volumetric reconstruction, works on both alpha-masked and opaque `.mp4` videos)
+  - `Autovideosync`: automatically keeps the 3D scene & `nodes.npz` synchronized when switching `Videosource` / `Videofile`
+  - `Airep` (`auto` / `mesh` / `gaussians`), `Lowvram` (default `On`, TD-safe VRAM offloading), `Videopip`, `Reconstructdepth`, `Maskthreshold`
+  - **`Install CUDA Environment` (`Setupcuda`)**: checks `.venv-cuda` (`torch`, `cuda`, `diso`, `gsplat.csrc`) or launches `run_actionmeshv2.ps1 -Mode setup` in a PowerShell window directly from TouchDesigner
+  - **`Run ActionMeshV2 AI (CUDA)` (`Reconstructai`)** + **`Cancel Running AI` (`Cancelai`)**: runs `inference/video_to_4d.py` asynchronously with live elapsed-time logging (`output/<tag>/inference.log`) and auto-loads the resulting `nodes.npz` + matched `rest.ply` / `frame_000.ply` into TouchDesigner
 
 ### Installing the CUDA Environment & Generating Real `nodes.npz` (Windows)
 
-You can install `.venv-cuda` **directly inside TouchDesigner** using the **`Install CUDA Environment`** button on the `Video` tab of `/project1/ActionMeshV2`, or from PowerShell via [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1):
+Zero hardcoded paths: clone this repository anywhere on Windows, open [`TD/v1.toe`](TD/v1.toe) in TouchDesigner 2025+, and it runs immediately out of the box.
+
+To enable real Meta AI inference, click **`Install CUDA Environment`** on the `Video` tab of `/project1/ActionMeshV2`, or run [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1) in PowerShell (auto-detects your installed CUDA Toolkit `12.4`/`12.6`/`12.8`/`13.0`, NVIDIA GPU compute capability, and VS 2022+ Build Tools via `vswhere.exe`):
 
 ```powershell
-# 1. Install PyTorch CUDA (cu130) + ActionMeshV2 dependencies in an isolated .venv-cuda
-#    (automatically builds gsplat CUDA with VS 2022 + C++20 patch when VS 2022 Build Tools is present)
+# 1. Auto-detect CUDA + VS 2022+, install PyTorch + deps, and compile diso & gsplat into .venv-cuda
 .\run_actionmeshv2.ps1 -Mode setup
 
-# 2. Run real Meta inference on the sample kangaroo mesh (~24s on RTX 4090)
-.\run_actionmeshv2.ps1 -Mode kangaroo
+# 2. Run real Meta inference on any of the 4 official examples
+.\run_actionmeshv2.ps1 -Mode kangaroo -LowVram      # {Video + 3D} -> 4D Mesh (~24s on RTX 4090)
+.\run_actionmeshv2.ps1 -Mode alien -LowVram         # Video -> 4D Mesh (~1m on RTX 4090)
+.\run_actionmeshv2.ps1 -Mode camel -LowVram         # {Video + 3D} -> 4D 3D Gaussians
+.\run_actionmeshv2.ps1 -Mode robot_dance            # Video -> 4D 3D Gaussians (~2m27s on RTX 4090)
 
-# 3. Run real Meta inference on the sample camel (3D Gaussians; ~6m on RTX 4090, requires compiled gsplat)
-.\run_actionmeshv2.ps1 -Mode camel
-
-# 4. Run on a custom video / asset
-.\run_actionmeshv2.ps1 -Mode custom -InputPath video.mp4 -AssetPath asset.glb -Representation mesh -OutputPath output\my_scene
+# 3. Run on a custom opaque .mp4 or frame folder
+.\run_actionmeshv2.ps1 -Mode custom -InputPath my_video.mp4 -Representation mesh -OutputPath output\custom_my_video -LowVram
 ```
 
-Then set `Nodesfile` to the generated `nodes.npz`, switch `Motionmode` to **Loaded nodes.npz**, and press `Reload` (or just click **`Run ActionMeshV2 AI (CUDA)`** in TD to do it automatically).
+Then simply select the matching `Videosource` (or `Videofile`) in TouchDesigner — with `Autovideosync` enabled, it automatically detects and loads `output/<tag>/nodes.npz` and the corresponding 3D asset (or click **`Run ActionMeshV2 AI (CUDA)`** right inside TD).
 
-### Verified Windows Troubleshooting Notes (RTX 4090 / CUDA 13.0)
+### Verified Windows Benchmarks & Troubleshooting (RTX 4090 / CUDA 13.0)
 
-If you are setting up **3D Gaussians (`gaussians` mode: `camel_ref`, `robot_dance_ref`)** on Windows, keep these verified fixes in mind (all handled automatically by [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1)):
+All fixes below are automated by [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1) and [`TD/v1.toe`](TD/v1.toe):
 
-1. **Match PyTorch CUDA to your installed `nvcc`:** CUDA 13.0 requires `torch+cu130` (`cu126` triggers a `CUDA mismatch` error when compiling extensions).
-2. **VS 2022 Build Tools (C++20) is required for `gsplat.csrc`:** `torch 2.14` headers use C++20 (`std::strong_ordering`). VS 2019 (C++17) fails to compile. Install VS 2022 Build Tools via:
+1. **Always keep `Low VRAM Mode` (`--low_vram`) enabled while TouchDesigner is open:** Running `Video → 4D` 3D Gaussians (`robot_dance_ref`) without `--low_vram` overflows 24 GB VRAM into WDDM shared memory (`5.19 s/it` → `CUDA driver error: device not ready`). With `--low_vram`, it stays inside fast GPU VRAM — running **3.5× faster** (`147.0 s` total for 91 frames) with zero crashes, and also supports 12–16 GB GPUs.
+2. **Match PyTorch CUDA to your installed `nvcc`:** `run_actionmeshv2.ps1` auto-selects `cu130` / `cu128` / `cu126` / `cu124` from your installed CUDA Toolkit (`CUDA_PATH`) to avoid `CUDA mismatch` build errors.
+3. **VS 2022+ Build Tools (C++20) is required for `diso` & `gsplat.csrc`:** `torch 2.14` headers use C++20 (`std::strong_ordering`); VS 2019 (C++17) fails to compile. Install VS 2022 Build Tools via:
    ```powershell
    winget install Microsoft.VisualStudio.2022.BuildTools --exact --accept-source-agreements --accept-package-agreements --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
    ```
-3. **`gsplat 1.5.3` needs `-std=c++20` instead of `-std=c++17`:** Patch `c++17` → `c++20` in `gsplat/setup.py` before compiling with `vcvars64.bat` (otherwise `nvcc` fails on `torch/include/c10/util/intrusive_ptr.h`).
-4. **Do not rely on the pure-Python `gsplat` wheel:** `py3-none-any.whl` allows `import gsplat` to succeed, but lacks `gsplat.csrc` CUDA kernels and fails at runtime inside `rasterization()`.
-5. **Mesh mode (`{Video + 3D} → 4D`) works without `gsplat` or `diso`:** `kangaroo_ref` and custom `.glb`/`.obj` animations run out of the box with just `torch` + `requirements.txt`. Generating a new mesh from video (`alien_ref`, *Video → 4D*) requires `diso` (compiled automatically by `run_actionmeshv2.ps1 -Mode setup` when VS 2022 Build Tools is installed).
-6. **Verified RTX 4090 benchmarks:**
-   - `kangaroo_ref` (`mesh`, 46 frames): **`24.3 s`** (`nodes.npz` + `animated.glb`)
-   - `camel_ref` (`gaussians`, 90 frames): **`373.3 s`** (`nodes.npz` + 90 `.ply` frames)
-7. **TouchDesigner parameter tips:** Keep `Sharpness` near **`3.0`** (`1.0` over-blends weights across opposite limbs). Inside sub-COMPs, always point `parameterexecuteDAT` `op` to `parent.Amv2` instead of `..`.
-
-> **Note:** `TD/v1.toe` defaults `Assetfile` to `C:/Users/Tolch/Documents/AI_Code/ActionMeshV2/repo/assets/camel.ply` — update it to your local `assets/camel.ply` path if opening from another folder.
+4. **`gsplat 1.5.3` needs `-std=c++20`:** `run_actionmeshv2.ps1` automatically patches `c++17` → `c++20` in `gsplat/setup.py` before building `gsplat.csrc` (do not rely on the pure-Python `py3-none-any.whl` wheel, which lacks `gsplat.csrc`).
+5. **Verified end-to-end RTX 4090 benchmarks (with TouchDesigner 2025.32460 live):**
+   - `kangaroo_ref` (`{Video + 3D} → 4D` Mesh, 46 frames): **`24.3 s`** (`4,010` verts / `6,500` faces shaded mesh)
+   - `custom_waving_robot` (opaque `.mp4` `Video → 4D` Mesh via RMBG-1.4 + TripoSG + `--low_vram`, 24 frames): **`41.1 s`** (`50,002` verts / `100,000` faces shaded mesh)
+   - `alien_ref` (`Video → 4D` Mesh via TripoSG + `diso`, 91 frames): **`~65 s`** (`50,002` verts / `100,000` faces shaded mesh)
+   - `robot_dance_ref` (`Video → 4D` 3D Gaussians via TripoSplat + `gsplat.csrc` + `--low_vram`, 91 frames): **`147.0 s`** (`65,459` 3D Gaussians rendered with SH DC color)
+   - `camel_ref` (`{Video + 3D} → 4D` 3D Gaussians, 90 frames): **`373.3 s`** (`65,488` 3D Gaussians + 90 `.ply` frames)
+6. **TouchDesigner parameter tips:** Keep `Sharpness` near **`3.0`** (`1.0` over-blends weights across opposite limbs). Inside sub-COMPs, always point `parameterexecuteDAT` `op` to `parent.Amv2` instead of `..`, and never reference `me.numImages` inside `moviefileinTOP.par.index` (use `textendright = 'cycle'` instead to avoid cook dependency loops).
 
 ---
 

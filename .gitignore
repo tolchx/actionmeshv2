@@ -2,10 +2,10 @@ __pycache__/
 *.egg-info/
 output/
 
-# Local working clone / venv / TouchDesigner cache
+# Local working clone / venv / TouchDesigner cache & incremental backups
 repo/
 .venv-cuda/
 TD/.claude/
-TD/*.1.toe
-TD/*.2.toe
-TD/*.3.toe
+TD/.tdmcp/
+TD/Backup/
+TD/v1.*.toe
