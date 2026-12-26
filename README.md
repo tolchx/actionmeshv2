@@ -33,7 +33,7 @@ This fork adds a **100% GPU-native, cross-machine portable TouchDesigner 2025+ P
 
 | Sub-COMP | Core Operators | Role |
 |---|---|---|
-| `video_input/` | `moviefileinTOP` + `movie_video_ref0` (Frame-0 reference) + `gridPOP` (`192×192`) → `glslPOP` (24-tap Teddy EDT) → `deletePOP` (`Color(3) < 0.05`) + `ai_reconstruct_bridge` | Loads all 4 official Meta sequences (`assets/camel`, `alien`, `kangaroo`, `robot_dance`) or any custom `.mp4`/folder. Auto-segments RGBA alpha sequences and opaque `.mp4` videos (4-corner background distance) into a **24-tap 3-ring Euclidean Distance Field + Teddy ellipsoidal 3D volume** with closed silhouette rim and GPU-native `deletePOP` background culling. Syncs 3D assets/nodes automatically and bridges async CUDA AI inference (`--low_vram`). |
+| `video_input/` | `moviefileinTOP` + `movie_video_ref0` (Frame-0 reference) + `gridPOP` (`192×192`) → `glslPOP` (24-tap Teddy EDT) → `deletePOP` (`Color(3) < 0.05`) + `ai_reconstruct_bridge` | Loads **4 ready-to-play 3D Gaussian Splatting examples** (`camel_ref`, `robot_dance_ref`, `jellyfish_gs`, `mech_gs`), 2 Mesh examples (`kangaroo_ref`, `alien_ref`), or any custom `.mp4`/folder. Auto-segments RGBA alpha sequences and opaque `.mp4` videos (4-corner background distance) into a **24-tap 3-ring Euclidean Distance Field + Teddy ellipsoidal 3D volume** with closed silhouette rim and GPU-native `deletePOP` background culling. Syncs 3D assets/nodes automatically and bridges async CUDA AI inference (`--low_vram`). |
 | `nodes_rig/` | `scriptTOP` (`128×6` `rgba32float`) → `toptoPOP` → `proximityPOP` | Loads real `nodes.npz` (`positions`, `rotations`) with ActionMeshV2 Gaussian temporal smoothing (`Temposmooth`) and computes **smooth per-node 3D velocity + speed in row 5**, runs procedural demo modes (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`), or tracks live video silhouette moments at 60 FPS (`live_drive`). Builds a live 128-point POP rig and ARAP-style tether graph. |
 | `pop_deformer/` | `pointfileinPOP` (3DGS) + `fileinPOP` (Mesh) → `switchPOP` → `attributePOP` (`Vel`) + `script_geodesic_skin` (`sGeodesic`) → `glslPOP` → `normalPOP` | Auto-detects `.ply` headers (`f_dc_0` 3D Gaussians vs triangulated meshes). Computes **exact UV-seam-welded Geodesic k-NN Skinning** on triangulated meshes (`geodesic_skin_mod` multi-source Dijkstra, disk-cached, eliminating foot-to-tail / limb-to-body cross-bleeding while matching Meta's `MeshDeformation`), plus **per-point 3D motion velocity (`Vel`)** from `sNodes` row 5, motion-reactive POP FX, 5 color/texture modes, and GPU normals (`normalPOP`). |
 | `pop_fx/` | `deletePOP` (density) + `glslPOP` (motion emit mask) → `particlePOP` → `noisePOP` → `glslPOP` (age fade) + `trailPOP` (`PartId`) + `proximityPOP` + Texture/Sprite Bank | Real-time GPU POPs FX engine: controls POP quantity (`Popdensity`), **emits GPU particles strictly from moving limbs/parts** (`Motionthresh`, `Motionvelmult`, `Burstforce`, up to `100k` particles), generates `PartId`-matched **3D motion ribbons (`trailPOP`)**, adaptive **neural plexus webs (`proximityPOP`)**, procedural 4D plasma/cyber/thermal/custom textures, and 4 GPU particle sprite shapes (`soft_glow`, `crisp_dot`, `ring_halo`, `diamond_spark`). |
@@ -50,6 +50,21 @@ bw = max(maxSq / (uSharpness * uSharpness), 1e-8);
 w_j = exp(-(d_j^2 - minSq) / (2.0 * bw));
 posed = sum_j (w_j / sum_w) * (R_j * (x - g_j) + p_j);
 ```
+
+### Ready-to-Play 3D Gaussian Splatting Library (Bundled in `assets/`)
+
+All 4 animated **3D Gaussian Splatting (`.ply` + 128-node `nodes.npz`)** pointcloud examples work **immediately out of the box** on any machine (1-click in the ProSlate UI bottom bar: `CAMEL GS`, `ROBOT GS`, `JELLY GS`, `MECH GS`):
+
+<p align="center">
+  <img src="docs/td_gs_jellyfish.png" alt="Bioluminescent Jellyfish 3D Gaussian Splatting (65,200 Gaussians) in TD POPs" width="32%">
+  <img src="docs/td_gs_mech.png" alt="Brushed Titanium Mech 3D Gaussian Splatting (65,536 Gaussians) in TD POPs" width="32%">
+  <img src="docs/td_gs_robot_dance.png" alt="Meta Robot Dance 3D Gaussian Splatting (65,459 Gaussians) in TD POPs" width="32%">
+</p>
+
+- **`camel_ref`** (`assets/camel.ply`, `65,488` Gaussians, 90f)
+- **`robot_dance_ref`** (`assets/robot_dance_gs.ply` + `assets/robot_dance_gs_nodes.npz`, `65,459` Gaussians, 91f)
+- **`jellyfish_gs`** (`assets/jellyfish_gs.ply` + `assets/jellyfish_gs_nodes.npz`, `65,200` Gaussians, 24f PBR `Video → 4D`, `125.2 s` on RTX 4090)
+- **`mech_gs`** (`assets/mech_gs.ply` + `assets/mech_gs_nodes.npz`, `65,536` Gaussians, 24f PBR `Video → 4D`, `125.0 s` on RTX 4090)
 
 ### ProSlate POPs FX Control Studio (`/project1/ActionMeshV2_UI`)
 
@@ -84,7 +99,7 @@ Click **`Open POPs Control UI`** on `/project1/ActionMeshV2` (or right-click `/p
 - **Textures**: `Texsource` (`video_frame0` / `proc_plasma` / `proc_cyber` / `proc_thermal` / `custom_file`), `Texfile`, `Texscale`, `Texmix`, `Spriteshape` (`soft_glow` / `crisp_dot` / `ring_halo` / `diamond_spark`), `Glowamount` (HDR `bloomTOP`), `Feedbacktrail` (2D motion feedback)
 - **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`, `Resetcam` (`Home / Reset Camera`), `Rendermode` (`auto` / `shaded_mesh` / `wireframe` / `points`), `Colormode` (`video_project` / `motion_heat` / `cyber_iridescent` / `custom_texture` / `clay_studio`)
 - **Video**:
-  - `Videosource`: official reference sequences (`camel_ref`, `alien_ref`, `kangaroo_ref`, `robot_dance_ref`) or `custom_video` (any `.mp4`/`.mov`/frame folder in `Videofile`)
+  - `Videosource`: **4 bundled 3D Gaussian Splatting pointclouds** (`camel_ref`, `robot_dance_ref`, `jellyfish_gs`, `mech_gs`), 2 Mesh examples (`kangaroo_ref`, `alien_ref`), or `custom_video` (any `.mp4`/`.mov`/frame folder in `Videofile`)
   - `Videomode`: `ref_overlay` (3D asset + 128 nodes + synced PiP), `live_drive` (60 FPS video-driven 128-node motion via image moments), or `video_reconstruct` (live GPU Video → 3D POP volumetric reconstruction, works on both alpha-masked and opaque `.mp4` videos)
   - `Autovideosync`: automatically keeps the 3D scene & `nodes.npz` synchronized when switching `Videosource` / `Videofile`
   - `Airep` (`auto` / `mesh` / `gaussians`), `Lowvram` (default `On`, TD-safe VRAM offloading), `Videopip`, `Reconstructdepth`, `Maskthreshold`
