@@ -35,8 +35,10 @@ This fork adds a **100% GPU-native, cross-machine portable TouchDesigner 2025+ P
 |---|---|---|
 | `video_input/` | `moviefileinTOP` + `movie_video_ref0` (Frame-0 reference) + `gridPOP` (`192×192`) → `glslPOP` (24-tap Teddy EDT) → `deletePOP` (`Color(3) < 0.05`) + `ai_reconstruct_bridge` | Loads all 4 official Meta sequences (`assets/camel`, `alien`, `kangaroo`, `robot_dance`) or any custom `.mp4`/folder. Auto-segments RGBA alpha sequences and opaque `.mp4` videos (4-corner background distance) into a **24-tap 3-ring Euclidean Distance Field + Teddy ellipsoidal 3D volume** with closed silhouette rim and GPU-native `deletePOP` background culling. Syncs 3D assets/nodes automatically and bridges async CUDA AI inference (`--low_vram`). |
 | `nodes_rig/` | `scriptTOP` (`128×5` `rgba32float`) → `toptoPOP` → `proximityPOP` | Loads real `nodes.npz` (`positions`, `rotations`) with ActionMeshV2 Gaussian temporal smoothing (`Temposmooth`), runs procedural demo modes (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`), or tracks live video silhouette moments at 60 FPS (`live_drive`). Builds a live 128-point POP rig and ARAP-style tether graph. |
-| `pop_deformer/` | `pointfileinPOP` (3DGS) + `fileinPOP` (Mesh) → `switchPOP` → `glslPOP` (`sVideoRef` sampler) → `normalPOP` | Auto-detects `.ply` headers (`f_dc_0` 3D Gaussians vs triangulated meshes). Computes exact ActionMeshV2 Gaussian-weighted LBS across `k_nn` nearest deformation nodes in a single GPU compute shader, projects **sticky Frame-0 video textures** onto reconstructed rest meshes (`Colormode = video_project`), decodes SH DC colors for Gaussians, and recomputes GPU normals (`normalPOP`) for shaded meshes. |
-| `visualizer/` | `geometryCOMP` (`pointspriteMAT` / `phongMAT`, instanced spheres, tethers, `gridPOP`) → `renderTOP` + PiP overlay | Real-time `1280×720` `rgba16float` 3-point studio preview (`light_key` + `light_rim` + `light_fill`), orbiting `cameraCOMP`, `4x` AA, and synced PiP video output to `/project1/ActionMeshV2_Preview`. |
+| `pop_deformer/` | `pointfileinPOP` (3DGS) + `fileinPOP` (Mesh) → `switchPOP` → `attributePOP` (`Vel`) → `glslPOP` (`sNodes`, `sVideoRef`, `sCustomTex`) → `normalPOP` | Auto-detects `.ply` headers (`f_dc_0` 3D Gaussians vs triangulated meshes). Computes exact ActionMeshV2 Gaussian-weighted LBS + **per-point 3D motion velocity (`Vel`)** from `sNodes` row 5 in a single GPU compute shader, applies motion-reactive POP FX (curl noise, shatter/explode, vortex swirl, perspective floor fix), supports 5 color/texture modes (sticky Frame-0 projection, velocity heatmap, cyber iridescent, procedural/custom texture, clay), and recomputes GPU normals (`normalPOP`). |
+| `pop_fx/` | `deletePOP` (density) + `glslPOP` (motion emit mask) → `particlePOP` → `noisePOP` → `glslPOP` (age fade) + `trailPOP` (`PartId`) + `proximityPOP` + Texture/Sprite Bank | Real-time GPU POPs FX engine: controls POP quantity (`Popdensity`), **emits GPU particles strictly from moving limbs/parts** (`Motionthresh`, `Motionvelmult`, `Burstforce`, up to `100k` particles), generates `PartId`-matched **3D motion ribbons (`trailPOP`)**, adaptive **neural plexus webs (`proximityPOP`)**, procedural 4D plasma/cyber/thermal/custom textures, and 4 GPU particle sprite shapes (`soft_glow`, `crisp_dot`, `ring_halo`, `diamond_spark`). |
+| `visualizer/` | `geometryCOMP` (asset, video recon, particles, trails, plexus, nodes, tethers, floor) → `renderTOP` → `bloomTOP` + `feedbackTOP` + PiP | Real-time `1280×720` `rgba16float` 3-point studio preview (`light_key` + `light_rim` + `light_fill`), additive depth-safe particle/ribbon/plexus layers, HDR bloom (`Glowamount`), 2D motion feedback (`Feedbacktrail`), orbiting `cameraCOMP`, `4x` AA, and synced PiP output to `/project1/ActionMeshV2_Preview`. |
+| `ActionMeshV2_UI` | ProSlate Dark Studio `containerCOMP` (`1440×860`) + `parameterCOMP` + `performCHOP` HUD + `windowCOMP` (`win_studio`) | Interactive dark-mode DAW-grade Control Studio UI (`/project1/ActionMeshV2_UI`, launchable via **`Open POPs Control UI`**). Features 5 one-click FX presets (`Studio Clean`, `Motion Sparks`, `Flow Ribbons`, `Cyber Plexus`, `Shatter Storm`), live FPS/VRAM/POPs telemetry HUD, interactive drag-to-orbit/zoom viewport, quick source & transport bar, and 6 tabbed GPU parameter decks (`POPs FX`, `Particles`, `Textures`, `Motion`, `Video/AI`, `Display`). |
 
 ### Exact GPU Deformation Formula (`glslPOP`)
 
@@ -49,12 +51,34 @@ w_j = exp(-(d_j^2 - minSq) / (2.0 * bw));
 posed = sum_j (w_j / sum_w) * (R_j * (x - g_j) + p_j);
 ```
 
+### ProSlate POPs FX Control Studio (`/project1/ActionMeshV2_UI`)
+
+<p align="center">
+  <img src="docs/td_proslate_ui.png" alt="ActionMeshV2 ProSlate Dark-Mode POPs FX Control Studio UI in TouchDesigner" width="96%">
+</p>
+<p align="center">
+  <img src="docs/td_fx_motion_sparks.png" alt="Motion Sparks GPU Particle Emission from Moving Limbs" width="48%">
+  <img src="docs/td_fx_flowing_ribbons.png" alt="3D GPU Flowing Motion Ribbons via trailPOP PartId Matching" width="48%">
+</p>
+<p align="center">
+  <img src="docs/td_fx_cyber_plexus.png" alt="Cyber Plexus + Ring Halo Particle Sprites + Density Control" width="48%">
+  <img src="docs/td_fx_shatter_storm.png" alt="Motion Shatter Storm + 4D Procedural Plasma + Vortex Swirl" width="48%">
+</p>
+
+Click **`Open POPs Control UI`** on `/project1/ActionMeshV2` (or right-click `/project1/ActionMeshV2_UI` → *View...*) to launch the interactive **ProSlate Control Studio** (`1440×860` floating window at 60 FPS):
+- **5 One-Click Presets:** `Studio Clean`, `Motion Sparks`, `Flow Ribbons`, `Cyber Plexus`, `Shatter Storm`
+- **Motion-Driven Interaction:** Real 3D node velocity (`sNodes` row 5 → per-vertex GPU `Vel`) drives particle emission thresholds, inherited limb velocity, velocity-reactive surface shatter/noise/swirl, and thermal heatmaps
+- **Interactive Viewport:** Click-drag vertically to zoom (`Camdist`) or horizontally to adjust orbit (`Camorbit`), plus live FPS / VRAM / POPs / Particles telemetry HUD
+
 ### Custom Parameters (`/project1/ActionMeshV2`)
 
-- **ActionMesh**: `Assetmode` (`camel_ply` / `mesh_proc` / `custom_file`), `Assetfile` (supports relative paths), `Nodesfile` (`nodes.npz`), `Motionmode` (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`, `npz_file`), `Isgaussian` (reactive `.ply` 3DGS vs mesh auto-detector), `Reload`
+- **ActionMesh**: `Assetmode` (`camel_ply` / `mesh_proc` / `custom_file`), `Assetfile` (supports relative paths), `Nodesfile` (`nodes.npz`), `Motionmode` (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`, `npz_file`), `Isgaussian` (reactive `.ply` 3DGS vs mesh auto-detector), `Reload`, **`Openui`** (`Open POPs Control UI`)
 - **Motion**: `Play`, `Speed`, `Frame`, `Knn` (default `6`), `Sharpness` (default `3.0`), `Deformstrength`, `Temposmooth` (default `0.25`: ActionMeshV2 Gaussian temporal smoothing on 128-node trajectories, keeping frame 0 exact), `Strictfit` (default `On`: mathematically verifies that `nodes.npz` rest pose fits the active 3D surface and blocks mismatched rigs from tearing/exploding the geometry)
 - **Procedural**: `Noiseamp`, `Noisefreq`, `Twistamp` (live procedural offsets injected directly onto the 128 nodes)
-- **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`, `Rendermode` (`auto` / `shaded_mesh` / `wireframe` / `points`), `Colormode` (`video_project` [default: sticky Frame-0 video texture projection onto rest mesh] / `motion_heat` / `clay_studio`)
+- **POPs FX**: `Popdensity` (`0.05..1.0` live POP quantity), `Fxnoiseamp`, `Fxnoisefreq`, `Fxnoisespeed`, `Fxexplode` (motion-velocity shatter), `Fxswirl`, `Motionfxreact`, `Perspfix` (perspective floor-level compensator), `Showplexus`, `Plexusdist`, `Plexusmaxlines`
+- **Particles**: `Enableparticles`, `Maxparticles` (up to `100,000`), `Emitrate`, `Motionthresh` (emit strictly from moving body parts), `Motionvelmult`, `Burstforce`, `Partlife`, `Partdrag`, `Partgravity`, `Partturb`, `Partsize`, `Showtrails` (`PartId`-matched 3D motion ribbons), `Traillength`, `Resetparticles`
+- **Textures**: `Texsource` (`video_frame0` / `proc_plasma` / `proc_cyber` / `proc_thermal` / `custom_file`), `Texfile`, `Texscale`, `Texmix`, `Spriteshape` (`soft_glow` / `crisp_dot` / `ring_halo` / `diamond_spark`), `Glowamount` (HDR `bloomTOP`), `Feedbacktrail` (2D motion feedback)
+- **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`, `Rendermode` (`auto` / `shaded_mesh` / `wireframe` / `points`), `Colormode` (`video_project` / `motion_heat` / `cyber_iridescent` / `custom_texture` / `clay_studio`)
 - **Video**:
   - `Videosource`: official reference sequences (`camel_ref`, `alien_ref`, `kangaroo_ref`, `robot_dance_ref`) or `custom_video` (any `.mp4`/`.mov`/frame folder in `Videofile`)
   - `Videomode`: `ref_overlay` (3D asset + 128 nodes + synced PiP), `live_drive` (60 FPS video-driven 128-node motion via image moments), or `video_reconstruct` (live GPU Video → 3D POP volumetric reconstruction, works on both alpha-masked and opaque `.mp4` videos)
