@@ -33,10 +33,10 @@ This fork adds a **100% GPU-native, cross-machine portable TouchDesigner 2025+ P
 
 | Sub-COMP | Core Operators | Role |
 |---|---|---|
-| `video_input/` | `moviefileinTOP` → `resolutionTOP` (`32×32`) + `glslPOP` (`glsl_video_reconstruct`) + `ai_reconstruct_bridge` | Loads all 4 official Meta sequences (`assets/camel`, `alien`, `kangaroo`, `robot_dance`) or any custom `.mp4`/folder. Auto-segments both RGBA alpha sequences and opaque `.mp4` videos (4-corner background distance) into a live 16,384-point 3D volumetric POP, syncs 3D assets/nodes automatically on source change, and bridges async CUDA AI inference with `--low_vram`. |
-| `nodes_rig/` | `scriptTOP` (`128×5` `rgba32float`) → `toptoPOP` → `proximityPOP` | Loads real `nodes.npz` (`positions`, `rotations`), runs procedural demo modes (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`), or tracks live video silhouette moments at 60 FPS (`live_drive`). Builds a live 128-point POP rig and ARAP-style tether graph. |
-| `pop_deformer/` | `pointfileinPOP` (3DGS) + `fileinPOP` (Mesh) → `switchPOP` → `glslPOP` → `normalPOP` | Auto-detects `.ply` headers (`f_dc_0` 3D Gaussians vs triangulated meshes). Computes exact ActionMeshV2 Gaussian-weighted Linear Blend Skinning (LBS) across the `k_nn` nearest deformation nodes in a single GPU compute shader, decodes SH DC colors for Gaussians, and recomputes GPU normals (`normalPOP`) for shaded meshes. |
-| `visualizer/` | `geometryCOMP` (`pointspriteMAT` / `phongMAT`, instanced spheres, tethers, `gridPOP`) → `renderTOP` + PiP overlay | Real-time `1280×720` `rgba16float` studio preview with key + rim lights, orbiting `cameraCOMP`, `4x` AA, and synced PiP video output to `/project1/ActionMeshV2_Preview`. |
+| `video_input/` | `moviefileinTOP` + `movie_video_ref0` (Frame-0 reference) + `gridPOP` (`192×192`) → `glslPOP` (24-tap Teddy EDT) → `deletePOP` (`Color(3) < 0.05`) + `ai_reconstruct_bridge` | Loads all 4 official Meta sequences (`assets/camel`, `alien`, `kangaroo`, `robot_dance`) or any custom `.mp4`/folder. Auto-segments RGBA alpha sequences and opaque `.mp4` videos (4-corner background distance) into a **24-tap 3-ring Euclidean Distance Field + Teddy ellipsoidal 3D volume** with closed silhouette rim and GPU-native `deletePOP` background culling. Syncs 3D assets/nodes automatically and bridges async CUDA AI inference (`--low_vram`). |
+| `nodes_rig/` | `scriptTOP` (`128×5` `rgba32float`) → `toptoPOP` → `proximityPOP` | Loads real `nodes.npz` (`positions`, `rotations`) with ActionMeshV2 Gaussian temporal smoothing (`Temposmooth`), runs procedural demo modes (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`), or tracks live video silhouette moments at 60 FPS (`live_drive`). Builds a live 128-point POP rig and ARAP-style tether graph. |
+| `pop_deformer/` | `pointfileinPOP` (3DGS) + `fileinPOP` (Mesh) → `switchPOP` → `glslPOP` (`sVideoRef` sampler) → `normalPOP` | Auto-detects `.ply` headers (`f_dc_0` 3D Gaussians vs triangulated meshes). Computes exact ActionMeshV2 Gaussian-weighted LBS across `k_nn` nearest deformation nodes in a single GPU compute shader, projects **sticky Frame-0 video textures** onto reconstructed rest meshes (`Colormode = video_project`), decodes SH DC colors for Gaussians, and recomputes GPU normals (`normalPOP`) for shaded meshes. |
+| `visualizer/` | `geometryCOMP` (`pointspriteMAT` / `phongMAT`, instanced spheres, tethers, `gridPOP`) → `renderTOP` + PiP overlay | Real-time `1280×720` `rgba16float` 3-point studio preview (`light_key` + `light_rim` + `light_fill`), orbiting `cameraCOMP`, `4x` AA, and synced PiP video output to `/project1/ActionMeshV2_Preview`. |
 
 ### Exact GPU Deformation Formula (`glslPOP`)
 
@@ -52,9 +52,9 @@ posed = sum_j (w_j / sum_w) * (R_j * (x - g_j) + p_j);
 ### Custom Parameters (`/project1/ActionMeshV2`)
 
 - **ActionMesh**: `Assetmode` (`camel_ply` / `mesh_proc` / `custom_file`), `Assetfile` (supports relative paths), `Nodesfile` (`nodes.npz`), `Motionmode` (`walk_wave`, `twist_dance`, `jump_squash`, `noise_flow`, `npz_file`), `Isgaussian` (reactive `.ply` 3DGS vs mesh auto-detector), `Reload`
-- **Motion**: `Play`, `Speed`, `Frame`, `Knn` (default `6`), `Sharpness` (default `3.0`), `Deformstrength`, `Strictfit` (default `On`: mathematically verifies that `nodes.npz` rest pose fits the active 3D surface and blocks mismatched rigs from tearing/exploding the geometry)
+- **Motion**: `Play`, `Speed`, `Frame`, `Knn` (default `6`), `Sharpness` (default `3.0`), `Deformstrength`, `Temposmooth` (default `0.25`: ActionMeshV2 Gaussian temporal smoothing on 128-node trajectories, keeping frame 0 exact), `Strictfit` (default `On`: mathematically verifies that `nodes.npz` rest pose fits the active 3D surface and blocks mismatched rigs from tearing/exploding the geometry)
 - **Procedural**: `Noiseamp`, `Noisefreq`, `Twistamp` (live procedural offsets injected directly onto the 128 nodes)
-- **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`, `Rendermode` (`auto` / `shaded_mesh` / `wireframe` / `points`)
+- **Display**: `Shownodes`, `Showtethers`, `Pointsize`, `Camdist`, `Camorbit`, `Rendermode` (`auto` / `shaded_mesh` / `wireframe` / `points`), `Colormode` (`video_project` [default: sticky Frame-0 video texture projection onto rest mesh] / `motion_heat` / `clay_studio`)
 - **Video**:
   - `Videosource`: official reference sequences (`camel_ref`, `alien_ref`, `kangaroo_ref`, `robot_dance_ref`) or `custom_video` (any `.mp4`/`.mov`/frame folder in `Videofile`)
   - `Videomode`: `ref_overlay` (3D asset + 128 nodes + synced PiP), `live_drive` (60 FPS video-driven 128-node motion via image moments), or `video_reconstruct` (live GPU Video → 3D POP volumetric reconstruction, works on both alpha-masked and opaque `.mp4` videos)
@@ -99,15 +99,21 @@ All fixes below are automated by [`run_actionmeshv2.ps1`](run_actionmeshv2.ps1) 
 5. **Verified end-to-end RTX 4090 benchmarks (with TouchDesigner 2025.32460 live):**
    - `kangaroo_ref` (`{Video + 3D} → 4D` Mesh, 46 frames): **`24.3 s`** (`4,010` verts / `6,500` faces shaded mesh)
    - `custom_waving_robot` (opaque `.mp4` `Video → 4D` Mesh via RMBG-1.4 + TripoSG + `--low_vram`, 24 frames): **`41.1 s`** (`50,002` verts / `100,000` faces shaded mesh)
-   - Synthetic opaque `.mp4` suite (`synth_octopus`, `synth_astronaut`, `synth_mech_spider` — 24 frames each via RMBG-1.4 + TripoSG + `diso` + `--low_vram`): **`~34–40 s`** each (~`50k` verts / `100k` faces, shaded POP meshes with `0` errors/warnings)
+   - Photorealistic 3D PBR `Video → 4D` Mesh suite (4× SSAA Cook-Torrance GGX studio renders, 24 frames each via RMBG-1.4 + TripoSG + `diso` + `--low_vram`, rendered in TD POPs with **POPs Reconstruction v2**: sticky Frame-0 video projection + `Temposmooth` + 3-point studio lighting + `192×192` Teddy volumetric `deletePOP`): **`36–50 s`** each (`~50k` verts / `~100k` faces, `Strictfit` passed, `0` errors/warnings):
+     - `pbr_jellyfish`: `49,922` verts / `99,840` faces (`50.5 s`, `p90=0.077`)
+     - `pbr_titanium_mech`: `49,999` verts / `99,994` faces (`p90=0.054`)
+     - `pbr_porcelain_creature`: `50,002` verts / `100,000` faces (`36.0 s`, `p90=0.050`)
    - `alien_ref` (`Video → 4D` Mesh via TripoSG + `diso`, 91 frames): **`~65 s`** (`50,002` verts / `100,000` faces shaded mesh)
    - `robot_dance_ref` (`Video → 4D` 3D Gaussians via TripoSplat + `gsplat.csrc` + `--low_vram`, 91 frames): **`147.0 s`** (`65,459` 3D Gaussians rendered with SH DC color)
    - `camel_ref` (`{Video + 3D} → 4D` 3D Gaussians, 90 frames): **`373.3 s`** (`65,488` 3D Gaussians + 90 `.ply` frames)
 
    <p align="center">
-     <img src="docs/td_render_octopus.png" alt="Synthetic Octopus Video->4D Mesh in TD POPs" width="32%">
-     <img src="docs/td_render_astronaut.png" alt="Synthetic Astronaut Video->4D Mesh in TD POPs" width="32%">
-     <img src="docs/td_render_mech_spider.png" alt="Synthetic Mech Spider Video->4D Mesh in TD POPs" width="32%">
+     <img src="docs/td_pbr_jellyfish_mesh.png" alt="PBR Jellyfish Video->4D Mesh with Sticky Frame-0 Projection in TD POPs" width="48%">
+     <img src="docs/td_pbr_titanium_mech_mesh.png" alt="PBR Titanium Mech Video->4D Mesh with Sticky Frame-0 Projection in TD POPs" width="48%">
+   </p>
+   <p align="center">
+     <img src="docs/td_pbr_porcelain_creature_mesh.png" alt="PBR Porcelain Creature Video->4D Mesh with Sticky Frame-0 Projection in TD POPs" width="48%">
+     <img src="docs/td_pbr_volumetric_v2.png" alt="Live 192x192 Teddy EDT + deletePOP Volumetric Reconstruction v2 from Opaque PBR MP4" width="48%">
    </p>
 6. **TouchDesigner parameter tips:** Keep `Sharpness` near **`3.0`** (`1.0` over-blends weights across opposite limbs). Inside sub-COMPs, always point `parameterexecuteDAT` `op` to `parent.Amv2` instead of `..`, and never reference `me.numImages` inside `moviefileinTOP.par.index` (use `textendright = 'cycle'` instead to avoid cook dependency loops).
 
