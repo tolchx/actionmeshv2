@@ -68,7 +68,11 @@ posed = sum_j (w_j / sum_w) * (R_j * (x - g_j) + p_j);
 Click **`Open POPs Control UI`** on `/project1/ActionMeshV2` (or right-click `/project1/ActionMeshV2_UI` → *View...*) to launch the interactive **ProSlate Control Studio** (`1440×860` floating window at 60 FPS):
 - **5 One-Click Presets:** `Studio Clean`, `Motion Sparks`, `Flow Ribbons`, `Cyber Plexus`, `Shatter Storm`
 - **Motion-Driven Interaction:** Real 3D node velocity (`sNodes` row 5 → per-vertex GPU `Vel`) drives particle emission thresholds, inherited limb velocity, velocity-reactive surface shatter/noise/swirl, and thermal heatmaps
-- **Interactive Viewport:** Click-drag vertically to zoom (`Camdist`) or horizontally to adjust orbit (`Camorbit`), plus live FPS / VRAM / POPs / Particles telemetry HUD
+- **Interactive 3D Viewport (TouchDesigner-native mouse controls):**
+  - **Left Drag (LMB):** 360° Orbit / Tumble (Azimuth + Elevation `-82°..+82°`)
+  - **Middle Drag (MMB) / Mouse Wheel:** Smooth Dolly & Step Zoom (`0.65..18.0`)
+  - **Right Drag (RMB):** Screen-Space Pan / Truck along exact camera Right & Up axes
+  - **Double-Click LMB / `HOME CAM` / `Resetcam`:** Reset camera to default studio framing, plus live FPS / VRAM / POPs / Particles telemetry HUD
 
 ### Custom Parameters (`/project1/ActionMeshV2`)
 
